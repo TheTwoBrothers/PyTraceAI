@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: pytraceai
+Version: 0.1.0
+Summary: AI-powered Python runtime debugging SDK
+Requires-Python: >=3.9
+Requires-Dist: httpx
+Requires-Dist: rich
+Provides-Extra: jupyter
+Requires-Dist: ipython>=8; extra == "jupyter"
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: pytest-cov; extra == "dev"

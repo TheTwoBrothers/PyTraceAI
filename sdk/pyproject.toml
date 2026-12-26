@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytraceai"
+version = "0.1.0"
+description = "AI-powered Python runtime debugging SDK"
+requires-python = ">=3.9"
+dependencies = [
+    "httpx",
+    "rich"
+]
+
+[project.optional-dependencies]
+jupyter = ["ipython>=8"]
+dev = [
+    "pytest",
+    "pytest-cov"
+]
+
+[project.scripts]
+pytraceai = "pytraceai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

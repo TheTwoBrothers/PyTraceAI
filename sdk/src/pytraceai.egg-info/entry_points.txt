@@ -1,0 +1,2 @@
+[console_scripts]
+pytraceai = pytraceai.cli:main

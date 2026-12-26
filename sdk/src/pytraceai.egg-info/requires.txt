@@ -1,0 +1,9 @@
+httpx
+rich
+
+[dev]
+pytest
+pytest-cov
+
+[jupyter]
+ipython>=8
