@@ -6,7 +6,7 @@ import threading
 import weakref
 
 from ..extraction import extract_error
-
+from ..privacy import sanitize_payload
 
 class ExceptionHookManager:
 
@@ -139,7 +139,9 @@ class ExceptionHookManager:
             }
 
             if extra:
-                payload.update(extra)
+              payload.update(extra)
+
+            payload = sanitize_payload(payload)
 
             if self._on_exception is not None:
                 self._on_exception(payload)

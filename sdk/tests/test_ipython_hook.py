@@ -108,3 +108,30 @@ def test_ipython_install_is_idempotent():
     assert shell.CustomTB is installed_handler
 
     hook.uninstall()
+def test_ipython_callback_receives_sanitized_data():
+    events = []
+    shell = FakeShell()
+
+    hook = IPythonHook(
+        shell=shell,
+        on_exception=events.append
+    )
+
+    hook.install()
+
+    try:
+        raise ValueError("password=fake-notebook-secret")
+    except ValueError as exc:
+        shell.CustomTB(
+            shell,
+            type(exc),
+            exc,
+            exc.__traceback__
+        )
+
+    hook.uninstall()
+
+    error_message = events[0]["error"]["error_message"]
+
+    assert "fake-notebook-secret" not in error_message
+    assert "[REDACTED]" in error_message    

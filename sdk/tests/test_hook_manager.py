@@ -112,3 +112,25 @@ def test_asyncio_hook_restoration():
         assert loop.get_exception_handler() is original
 
     asyncio.run(run())
+def test_callback_receives_sanitized_data():
+    events = []
+    manager = ExceptionHookManager(on_exception=events.append)
+
+    manager.install()
+
+    try:
+        try:
+            raise ValueError("api_key=fake-secret-value")
+        except ValueError as exc:
+            sys.excepthook(
+                type(exc),
+                exc,
+                exc.__traceback__
+            )
+    finally:
+        manager.uninstall()
+
+    error_message = events[0]["error"]["error_message"]
+
+    assert "fake-secret-value" not in error_message
+    assert "[REDACTED]" in error_message

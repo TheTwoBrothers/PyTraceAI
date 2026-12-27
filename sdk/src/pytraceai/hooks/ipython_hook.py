@@ -3,7 +3,7 @@ import sys
 from collections import deque
 
 from ..extraction import extract_error
-
+from ..privacy import sanitize_payload
 
 class IPythonHook:
 
@@ -81,7 +81,7 @@ class IPythonHook:
                 "cell_source": self.current_cell,
                 "recent_cells": list(self.recent_cells)
             }
-
+            payload = sanitize_payload(payload)
             if self.on_exception is not None:
                 self.on_exception(payload)
             else:
