@@ -5,7 +5,12 @@ from pytraceai.privacy import (
     REDACTED
 )
 
+from io import StringIO
 
+from rich.console import Console
+from rich.prompt import Confirm
+
+from pytraceai.privacy import RichTerminalConsent
 def sample_payload():
     return {
         "error": {
@@ -101,6 +106,36 @@ def test_invalid_mode_is_rejected():
         PrivacyController(mode="unknown")
 
 
-def test_ask_mode_requires_consent_callback():
-    with pytest.raises(ValueError):
-        PrivacyController(mode="ask")
+def test_ask_mode_uses_rich_terminal_by_default():
+    controller = PrivacyController(mode="ask")
+
+    assert isinstance(
+        controller.consent_callback,
+        RichTerminalConsent
+    )
+
+
+def test_rich_preview_displays_only_redacted_data(monkeypatch):
+    output = StringIO()
+    console = Console(file=output, force_terminal=False)
+
+    def approve(prompt, default=False, console=None):
+        assert default is False
+        return True
+
+    monkeypatch.setattr(Confirm, "ask", approve)
+
+    consent = RichTerminalConsent(console=console)
+
+    result = consent({
+        "error": {
+            "error_message": "password=private-value"
+        }
+    })
+
+    rendered = output.getvalue()
+
+    assert result is True
+    assert "private-value" not in rendered
+    assert "[REDACTED]" in rendered
+    assert "Privacy Preview" in rendered

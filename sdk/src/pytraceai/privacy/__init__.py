@@ -5,10 +5,12 @@ from .sanitizer import (
 )
 
 from .controller import PrivacyController
+from .terminal import RichTerminalConsent
 
 __all__ = [
     "REDACTED",
     "sanitize_text",
     "sanitize_payload",
-    "PrivacyController"
+    "PrivacyController",
+    "RichTerminalConsent"
 ]

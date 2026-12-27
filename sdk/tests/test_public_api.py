@@ -57,3 +57,16 @@ def test_public_asyncio_integration():
         assert loop.get_exception_handler() is previous_handler
 
     asyncio.run(run())
+def test_public_ask_mode_uses_default_terminal_consent():
+    pytraceai.stop()
+
+    try:
+        pytraceai.start(
+            capture_ipython=False,
+            privacy_mode="ask"
+        )
+
+        assert pytraceai._manager is not None
+
+    finally:
+        pytraceai.stop()    

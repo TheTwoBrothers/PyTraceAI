@@ -2,6 +2,7 @@ import json
 import sys
 
 from .sanitizer import sanitize_payload
+from .terminal import RichTerminalConsent
 
 
 class PrivacyController:
@@ -15,10 +16,11 @@ class PrivacyController:
                 f"Choose from {sorted(self.MODES)}."
             )
 
-        if mode == "ask" and not callable(consent_callback):
-            raise ValueError(
-                "ask mode requires a consent_callback."
-            )
+        if consent_callback is not None and not callable(consent_callback):
+            raise ValueError("consent_callback must be callable.")
+
+        if mode == "ask" and consent_callback is None:
+            consent_callback = RichTerminalConsent()
 
         self.mode = mode
         self.consent_callback = consent_callback
@@ -30,7 +32,7 @@ class PrivacyController:
             file=sys.stderr
         )
         print(
-            json.dumps(payload, indent=4),
+            json.dumps(payload, indent=4, default=str),
             file=sys.stderr,
             flush=True
         )
@@ -44,7 +46,9 @@ class PrivacyController:
 
         if self.mode == "ask":
             try:
-                approved = self.consent_callback(safe_payload) is True
+                approved = (
+                    self.consent_callback(safe_payload) is True
+                )
             except Exception:
                 approved = False
 
