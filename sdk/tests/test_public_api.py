@@ -105,3 +105,49 @@ def test_public_api_applies_capture_config():
     assert "local_variables" in frame
     assert frame["local_variables"]["password"] == "[REDACTED]"
     assert len(frame["code_context"]) == 1
+
+def test_public_api_queues_backend_report(monkeypatch):
+    submitted = []
+
+    class FakeReporter:
+
+        def __init__(self, config):
+            self.config = config
+
+        def submit(self, payload):
+            submitted.append(payload)
+            return True
+
+        def close(self, timeout=1.0):
+            pass
+
+    monkeypatch.setattr(
+        pytraceai,
+        "BackendReporter",
+        FakeReporter
+    )
+
+    pytraceai.stop()
+
+    pytraceai.start(
+        capture_ipython=False,
+        backend_url="http://127.0.0.1:8000"
+    )
+
+    try:
+        try:
+            raise ValueError("Backend integration test")
+        except ValueError as exc:
+            sys.excepthook(
+                type(exc),
+                exc,
+                exc.__traceback__
+            )
+    finally:
+        pytraceai.stop()
+
+    assert len(submitted) == 1
+    assert (
+        submitted[0]["error"]["error_type"]
+        == "ValueError"
+    )
