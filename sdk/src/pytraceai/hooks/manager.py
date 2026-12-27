@@ -1,19 +1,23 @@
 
 import asyncio
-import json
+
 import sys
 import threading
 import weakref
 
 from ..extraction import extract_error
 from ..privacy import sanitize_payload
+from ..privacy import PrivacyController
 
 class ExceptionHookManager:
 
-    def __init__(self, on_exception=None):
+    def __init__(self, on_exception=None, privacy_controller=None):
 
         self._active = False
         self._on_exception = on_exception
+        self._privacy_controller = (
+    privacy_controller or PrivacyController()
+)
 
         self._previous_sys_hook = None
         self._previous_thread_hook = None
@@ -143,19 +147,10 @@ class ExceptionHookManager:
 
             payload = sanitize_payload(payload)
 
-            if self._on_exception is not None:
-                self._on_exception(payload)
-            else:
-                print(
-                    "\n[PyTraceAI] Exception detected:",
-                    file=sys.stderr
-                )
-
-                print(
-                    json.dumps(payload, indent=4),
-                    file=sys.stderr,
-                    flush=True
-                )
+            self._privacy_controller.handle(
+    payload,
+    self._on_exception
+)
 
         except Exception:
             pass

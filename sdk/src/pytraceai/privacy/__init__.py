@@ -4,8 +4,11 @@ from .sanitizer import (
     sanitize_payload
 )
 
+from .controller import PrivacyController
+
 __all__ = [
     "REDACTED",
     "sanitize_text",
-    "sanitize_payload"
+    "sanitize_payload",
+    "PrivacyController"
 ]

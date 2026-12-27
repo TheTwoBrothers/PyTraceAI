@@ -1,20 +1,32 @@
 import asyncio
 
 from .hooks import ExceptionHookManager, IPythonHook
-
+from .privacy import PrivacyController
 __version__ = "0.1.0"
 
 _manager = None
 _ipython_hook = None
 
 
-def start(on_exception=None, capture_ipython=True):
+def start(
+    on_exception=None,
+    capture_ipython=True,
+    privacy_mode="redact",
+    consent_callback=None
+):
     global _manager, _ipython_hook
 
+    privacy_controller = PrivacyController(
+    mode=privacy_mode,
+    consent_callback=consent_callback
+)
     if _manager is not None:
         return
 
-    manager = ExceptionHookManager(on_exception=on_exception)
+    manager = ExceptionHookManager(
+    on_exception=on_exception,
+    privacy_controller=privacy_controller
+)
     ipython_hook = None
 
     try:
@@ -35,9 +47,10 @@ def start(on_exception=None, capture_ipython=True):
 
             if shell is not None:
                 ipython_hook = IPythonHook(
-                    shell=shell,
-                    on_exception=on_exception
-                )
+    shell=shell,
+    on_exception=on_exception,
+    privacy_controller=privacy_controller
+)
                 ipython_hook.install()
 
     except Exception:

@@ -3,11 +3,17 @@ import sys
 from collections import deque
 
 from ..extraction import extract_error
-from ..privacy import sanitize_payload
+from ..privacy import PrivacyController
 
 class IPythonHook:
 
-    def __init__(self, shell=None, on_exception=None, max_recent_cells=5):
+    def __init__(
+    self,
+    shell=None,
+    on_exception=None,
+    max_recent_cells=5,
+    privacy_controller=None
+):
         if max_recent_cells < 1:
             raise ValueError("max_recent_cells must be at least 1.")
 
@@ -23,7 +29,9 @@ class IPythonHook:
 
         if shell is None:
             raise RuntimeError("No active IPython shell found.")
-
+        self.privacy_controller = (
+    privacy_controller or PrivacyController()
+)
         self.shell = shell
         self.on_exception = on_exception
         self.recent_cells = deque(maxlen=max_recent_cells)
@@ -81,19 +89,10 @@ class IPythonHook:
                 "cell_source": self.current_cell,
                 "recent_cells": list(self.recent_cells)
             }
-            payload = sanitize_payload(payload)
-            if self.on_exception is not None:
-                self.on_exception(payload)
-            else:
-                print(
-                    "\n[PyTraceAI] Exception detected:",
-                    file=sys.stderr
-                )
-                print(
-                    json.dumps(payload, indent=4),
-                    file=sys.stderr,
-                    flush=True
-                )
+            self.privacy_controller.handle(
+    payload,
+    self.on_exception
+)
 
         except Exception:
             pass

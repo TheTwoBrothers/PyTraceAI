@@ -1,0 +1,106 @@
+import pytest
+
+from pytraceai.privacy import (
+    PrivacyController,
+    REDACTED
+)
+
+
+def sample_payload():
+    return {
+        "error": {
+            "error_message": "password=private-value"
+        }
+    }
+
+
+def test_redact_mode_sends_sanitized_payload():
+    events = []
+
+    controller = PrivacyController(mode="redact")
+
+    result = controller.handle(sample_payload(), events.append)
+
+    assert result is True
+    assert len(events) == 1
+    assert "private-value" not in events[0]["error"]["error_message"]
+    assert REDACTED in events[0]["error"]["error_message"]
+
+
+def test_ask_mode_sends_after_approval():
+    events = []
+    previews = []
+
+    def approve(payload):
+        previews.append(payload)
+        return True
+
+    controller = PrivacyController(
+        mode="ask",
+        consent_callback=approve
+    )
+
+    result = controller.handle(sample_payload(), events.append)
+
+    assert result is True
+    assert len(previews) == 1
+    assert len(events) == 1
+    assert events[0] == previews[0]
+    assert "private-value" not in str(previews[0])
+
+
+def test_ask_mode_blocks_when_rejected():
+    events = []
+
+    controller = PrivacyController(
+        mode="ask",
+        consent_callback=lambda payload: False
+    )
+
+    result = controller.handle(sample_payload(), events.append)
+
+    assert result is False
+    assert events == []
+
+
+def test_ask_mode_fails_closed_when_callback_raises():
+    events = []
+
+    def broken_consent(payload):
+        raise RuntimeError("Consent UI failed")
+
+    controller = PrivacyController(
+        mode="ask",
+        consent_callback=broken_consent
+    )
+
+    result = controller.handle(sample_payload(), events.append)
+
+    assert result is False
+    assert events == []
+
+
+def test_local_mode_never_calls_external_callback(capsys):
+    events = []
+
+    controller = PrivacyController(mode="local")
+
+    result = controller.handle(sample_payload(), events.append)
+
+    captured = capsys.readouterr()
+
+    assert result is False
+    assert events == []
+    assert "[PyTraceAI]" in captured.err
+    assert "private-value" not in captured.err
+    assert REDACTED in captured.err
+
+
+def test_invalid_mode_is_rejected():
+    with pytest.raises(ValueError):
+        PrivacyController(mode="unknown")
+
+
+def test_ask_mode_requires_consent_callback():
+    with pytest.raises(ValueError):
+        PrivacyController(mode="ask")
