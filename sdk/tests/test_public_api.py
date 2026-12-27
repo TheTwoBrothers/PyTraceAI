@@ -3,7 +3,7 @@ import sys
 import pytest
 import pytraceai
 
-
+from pytraceai.extraction import CaptureConfig
 def test_start_and_stop():
     pytraceai.stop()
 
@@ -70,3 +70,38 @@ def test_public_ask_mode_uses_default_terminal_consent():
 
     finally:
         pytraceai.stop()    
+def test_public_api_applies_capture_config():
+    events = []
+    password = "private-test-password"
+
+    pytraceai.stop()
+
+    config = CaptureConfig(
+        context_lines=0,
+        include_locals=True
+    )
+
+    pytraceai.start(
+        on_exception=events.append,
+        capture_ipython=False,
+        capture_config=config
+    )
+
+    try:
+        try:
+            raise ValueError("Capture configuration test")
+        except ValueError as exc:
+            sys.excepthook(
+                type(exc),
+                exc,
+                exc.__traceback__
+            )
+    finally:
+        pytraceai.stop()
+
+    error = events[0]["error"]
+    frame = error["failing_frame"]
+
+    assert "local_variables" in frame
+    assert frame["local_variables"]["password"] == "[REDACTED]"
+    assert len(frame["code_context"]) == 1

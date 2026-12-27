@@ -1,5 +1,5 @@
 import pytest
-
+import json
 from pytraceai.privacy import (
     PrivacyController,
     REDACTED
@@ -139,3 +139,26 @@ def test_rich_preview_displays_only_redacted_data(monkeypatch):
     assert "private-value" not in rendered
     assert "[REDACTED]" in rendered
     assert "Privacy Preview" in rendered
+def test_privacy_controller_enforces_payload_limit():
+    events = []
+
+    controller = PrivacyController(
+        mode="redact",
+        max_payload_bytes=1024
+    )
+
+    payload = {
+        "error": {
+            "error_message": "x" * 50000
+        }
+    }
+
+    controller.handle(payload, events.append)
+
+    serialized = json.dumps(
+        events[0],
+        ensure_ascii=False
+    ).encode("utf-8")
+
+    assert len(serialized) <= 1024
+    assert events[0]["_payload_truncated"] is True    

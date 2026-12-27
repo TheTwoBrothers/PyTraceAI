@@ -1,5 +1,5 @@
 import asyncio
-
+from .extraction import CaptureConfig
 from .hooks import ExceptionHookManager, IPythonHook
 from .privacy import PrivacyController
 __version__ = "0.1.0"
@@ -12,20 +12,27 @@ def start(
     on_exception=None,
     capture_ipython=True,
     privacy_mode="redact",
-    consent_callback=None
+    consent_callback=None,
+    capture_config=None
 ):
     global _manager, _ipython_hook
+    capture_config = capture_config or CaptureConfig()
+
+    if not isinstance(capture_config, CaptureConfig):
+     raise TypeError("capture_config must be a CaptureConfig instance.")
 
     privacy_controller = PrivacyController(
     mode=privacy_mode,
-    consent_callback=consent_callback
+    consent_callback=consent_callback,
+    max_payload_bytes=capture_config.max_payload_bytes
 )
     if _manager is not None:
         return
 
     manager = ExceptionHookManager(
     on_exception=on_exception,
-    privacy_controller=privacy_controller
+    privacy_controller=privacy_controller,
+    capture_config=capture_config
 )
     ipython_hook = None
 
@@ -49,7 +56,8 @@ def start(
                 ipython_hook = IPythonHook(
     shell=shell,
     on_exception=on_exception,
-    privacy_controller=privacy_controller
+    privacy_controller=privacy_controller,
+    capture_config=capture_config
 )
                 ipython_hook.install()
 

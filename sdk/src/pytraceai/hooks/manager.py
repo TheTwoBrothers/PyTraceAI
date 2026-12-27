@@ -1,23 +1,30 @@
-
 import asyncio
-
 import sys
 import threading
 import weakref
 
-from ..extraction import extract_error
-from ..privacy import sanitize_payload
+from ..extraction import extract_error, CaptureConfig
 from ..privacy import PrivacyController
+
 
 class ExceptionHookManager:
 
-    def __init__(self, on_exception=None, privacy_controller=None):
-
+    def __init__(
+        self,
+        on_exception=None,
+        privacy_controller=None,
+        capture_config=None
+    ):
         self._active = False
         self._on_exception = on_exception
+
         self._privacy_controller = (
-    privacy_controller or PrivacyController()
-)
+            privacy_controller or PrivacyController()
+        )
+
+        self._capture_config = (
+            capture_config or CaptureConfig()
+        )
 
         self._previous_sys_hook = None
         self._previous_thread_hook = None
@@ -29,7 +36,6 @@ class ExceptionHookManager:
         self._thread_hook = self._handle_thread_exception
 
     def install(self):
-
         if self._active:
             return
 
@@ -42,7 +48,6 @@ class ExceptionHookManager:
         self._active = True
 
     def install_asyncio(self, loop=None):
-
         if not self._active:
             raise RuntimeError("Install the manager first.")
 
@@ -59,7 +64,6 @@ class ExceptionHookManager:
         state = {"active": True}
 
         def handler(current_loop, context):
-
             try:
                 if previous is not None:
                     previous(current_loop, context)
@@ -118,7 +122,6 @@ class ExceptionHookManager:
         environment,
         extra=None
     ):
-
         if not self._active:
             return
 
@@ -134,7 +137,11 @@ class ExceptionHookManager:
             error_data = extract_error(
                 exc_type,
                 exc_value,
-                exc_traceback
+                exc_traceback,
+                context_lines=self._capture_config.context_lines,
+                include_locals=self._capture_config.include_locals,
+                max_variables=self._capture_config.max_variables,
+                max_value_chars=self._capture_config.max_value_chars
             )
 
             payload = {
@@ -143,14 +150,12 @@ class ExceptionHookManager:
             }
 
             if extra:
-              payload.update(extra)
-
-            payload = sanitize_payload(payload)
+                payload.update(extra)
 
             self._privacy_controller.handle(
-    payload,
-    self._on_exception
-)
+                payload,
+                self._on_exception
+            )
 
         except Exception:
             pass
@@ -160,7 +165,6 @@ class ExceptionHookManager:
 
     @staticmethod
     def _call_original(previous, fallback, *args):
-
         try:
             previous(*args)
 
@@ -179,7 +183,6 @@ class ExceptionHookManager:
         exc_value,
         exc_traceback
     ):
-
         previous = (
             self._previous_sys_hook or sys.__excepthook__
         )
@@ -200,7 +203,6 @@ class ExceptionHookManager:
         )
 
     def _handle_thread_exception(self, args):
-
         previous = (
             self._previous_thread_hook or threading.__excepthook__
         )
@@ -224,12 +226,10 @@ class ExceptionHookManager:
         )
 
     def uninstall(self):
-
         if not self._active:
             return
 
         for loop, handlers in list(self._asyncio_handlers.items()):
-
             previous, handler, state = handlers
             state["active"] = False
 

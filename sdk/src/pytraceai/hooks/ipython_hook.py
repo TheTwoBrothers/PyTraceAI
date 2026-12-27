@@ -1,21 +1,37 @@
-import json
-import sys
 from collections import deque
 
-from ..extraction import extract_error
+from ..extraction import extract_error, CaptureConfig
 from ..privacy import PrivacyController
+
 
 class IPythonHook:
 
     def __init__(
-    self,
-    shell=None,
-    on_exception=None,
-    max_recent_cells=5,
-    privacy_controller=None
-):
-        if max_recent_cells < 1:
+        self,
+        shell=None,
+        on_exception=None,
+        max_recent_cells=None,
+        privacy_controller=None,
+        capture_config=None
+    ):
+        self.capture_config = capture_config or CaptureConfig()
+
+        if not isinstance(self.capture_config, CaptureConfig):
+            raise TypeError("capture_config must be a CaptureConfig instance.")
+
+        if max_recent_cells is None:
+            max_recent_cells = self.capture_config.max_recent_cells
+
+        if type(max_recent_cells) is not int or max_recent_cells < 1:
             raise ValueError("max_recent_cells must be at least 1.")
+
+        self.recent_cells = deque(maxlen=max_recent_cells)
+
+        self.privacy_controller = (
+            privacy_controller or PrivacyController(
+                max_payload_bytes=self.capture_config.max_payload_bytes
+            )
+        )
 
         if shell is None:
             try:
@@ -29,13 +45,11 @@ class IPythonHook:
 
         if shell is None:
             raise RuntimeError("No active IPython shell found.")
-        self.privacy_controller = (
-    privacy_controller or PrivacyController()
-)
+
         self.shell = shell
         self.on_exception = on_exception
-        self.recent_cells = deque(maxlen=max_recent_cells)
         self.current_cell = None
+
         self._installed = False
         self._previous_exceptions = None
         self._previous_handler = None
@@ -50,37 +64,51 @@ class IPythonHook:
         self._previous_exceptions = getattr(
             self.shell, "custom_exceptions", ()
         )
+
         self._previous_handler = getattr(
             self.shell, "CustomTB", None
         )
 
         self.shell.events.register(
-            "pre_run_cell", self._cell_callback
+            "pre_run_cell",
+            self._cell_callback
         )
 
         try:
             self.shell.set_custom_exc(
-                (Exception,), self._handler
+                (Exception,),
+                self._handler
             )
         except Exception:
             self.shell.events.unregister(
-                "pre_run_cell", self._cell_callback
+                "pre_run_cell",
+                self._cell_callback
             )
             raise
 
         self._installed = True
 
     def _record_cell(self, execution_info):
+        if not self.capture_config.include_notebook_cells:
+            return
+
         source = getattr(execution_info, "raw_cell", "")
 
         self.current_cell = source
+
         if source:
             self.recent_cells.append(source)
 
     def _process_exception(self, exc_type, exc_value, tb):
         try:
             error_data = extract_error(
-                exc_type, exc_value, tb
+                exc_type,
+                exc_value,
+                tb,
+                context_lines=self.capture_config.context_lines,
+                include_locals=self.capture_config.include_locals,
+                max_variables=self.capture_config.max_variables,
+                max_value_chars=self.capture_config.max_value_chars
             )
 
             payload = {
@@ -89,23 +117,36 @@ class IPythonHook:
                 "cell_source": self.current_cell,
                 "recent_cells": list(self.recent_cells)
             }
+
             self.privacy_controller.handle(
-    payload,
-    self.on_exception
-)
+                payload,
+                self.on_exception
+            )
 
         except Exception:
             pass
 
     def _handle_exception(
-        self, shell, exc_type, exc_value, tb, tb_offset=None
+        self,
+        shell,
+        exc_type,
+        exc_value,
+        tb,
+        tb_offset=None
     ):
         if isinstance(exc_value, (KeyboardInterrupt, SystemExit)):
             return shell.InteractiveTB.structured_traceback(
-                exc_type, exc_value, tb, tb_offset=tb_offset
+                exc_type,
+                exc_value,
+                tb,
+                tb_offset=tb_offset
             )
 
-        self._process_exception(exc_type, exc_value, tb)
+        self._process_exception(
+            exc_type,
+            exc_value,
+            tb
+        )
 
         previous_handler = self._previous_handler
         previous_exceptions = self._previous_exceptions
@@ -117,14 +158,20 @@ class IPythonHook:
         ):
             try:
                 return previous_handler(
-                    shell, exc_type, exc_value, tb,
+                    shell,
+                    exc_type,
+                    exc_value,
+                    tb,
                     tb_offset=tb_offset
                 )
             except Exception:
                 pass
 
         return shell.InteractiveTB.structured_traceback(
-            exc_type, exc_value, tb, tb_offset=tb_offset
+            exc_type,
+            exc_value,
+            tb,
+            tb_offset=tb_offset
         )
 
     def uninstall(self):
@@ -133,7 +180,8 @@ class IPythonHook:
 
         try:
             self.shell.events.unregister(
-                "pre_run_cell", self._cell_callback
+                "pre_run_cell",
+                self._cell_callback
             )
         except (ValueError, KeyError):
             pass
