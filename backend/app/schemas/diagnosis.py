@@ -1,5 +1,5 @@
 from typing import Any, Literal
-
+from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -72,3 +72,14 @@ class DiagnosisResponse(BaseModel):
     status: Literal["accepted"] = "accepted"
     request_id: str
     message: str
+
+class StoredReportResponse(BaseModel):
+
+    model_config = ConfigDict(from_attributes=True)
+
+    request_id: str
+    execution_environment: str
+    error_type: str
+    error_message: str
+    report_data: dict[str, Any]
+    created_at: datetime

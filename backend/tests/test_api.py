@@ -1,9 +1,46 @@
+import pytest
+
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from app.main import app
+from app.database import Base, get_db
+from app.models import ExceptionReport
 
 
-client = TestClient(app)
+@pytest.fixture
+def api_client(tmp_path):
+    database_path = tmp_path / "test.db"
+
+    test_engine = create_engine(
+        f"sqlite:///{database_path.as_posix()}",
+        connect_args={"check_same_thread": False}
+    )
+
+    TestSessionLocal = sessionmaker(
+        bind=test_engine,
+        autoflush=False,
+        autocommit=False
+    )
+
+    Base.metadata.create_all(bind=test_engine)
+
+    def override_get_db():
+        db = TestSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        test_engine.dispose()
 
 
 def sample_report():
@@ -39,15 +76,15 @@ def sample_report():
     }
 
 
-def test_health_endpoint():
-    response = client.get("/health")
+def test_health_endpoint(api_client):
+    response = api_client.get("/health")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_diagnose_accepts_valid_report():
-    response = client.post(
+def test_diagnose_accepts_and_saves_report(api_client):
+    response = api_client.post(
         "/api/v1/diagnose",
         json=sample_report()
     )
@@ -58,15 +95,15 @@ def test_diagnose_accepts_valid_report():
 
     assert data["status"] == "accepted"
     assert data["request_id"]
-    assert "received" in data["message"]
+    assert data["message"] == "Exception report saved successfully."
 
 
-def test_diagnose_accepts_thread_metadata():
+def test_diagnose_accepts_thread_metadata(api_client):
     report = sample_report()
     report["execution_environment"] = "thread"
     report["thread_name"] = "Worker-1"
 
-    response = client.post(
+    response = api_client.post(
         "/api/v1/diagnose",
         json=report
     )
@@ -74,8 +111,8 @@ def test_diagnose_accepts_thread_metadata():
     assert response.status_code == 202
 
 
-def test_diagnose_rejects_invalid_report():
-    response = client.post(
+def test_diagnose_rejects_invalid_report(api_client):
+    response = api_client.post(
         "/api/v1/diagnose",
         json={
             "execution_environment": "main_thread"
@@ -85,11 +122,11 @@ def test_diagnose_rejects_invalid_report():
     assert response.status_code == 422
 
 
-def test_diagnose_rejects_invalid_environment():
+def test_diagnose_rejects_invalid_environment(api_client):
     report = sample_report()
     report["execution_environment"] = "unknown"
 
-    response = client.post(
+    response = api_client.post(
         "/api/v1/diagnose",
         json=report
     )
@@ -97,10 +134,42 @@ def test_diagnose_rejects_invalid_environment():
     assert response.status_code == 422
 
 
-def test_diagnose_rejects_oversized_body():
-    response = client.post(
+def test_diagnose_rejects_oversized_body(api_client):
+    response = api_client.post(
         "/api/v1/diagnose",
         content=b"x" * (1024 * 1024 + 1)
     )
 
     assert response.status_code == 413
+
+
+def test_retrieve_saved_report(api_client):
+    response = api_client.post(
+        "/api/v1/diagnose",
+        json=sample_report()
+    )
+
+    request_id = response.json()["request_id"]
+
+    retrieved = api_client.get(
+        f"/api/v1/reports/{request_id}"
+    )
+
+    assert retrieved.status_code == 200
+
+    data = retrieved.json()
+
+    assert data["request_id"] == request_id
+    assert data["execution_environment"] == "main_thread"
+    assert data["error_type"] == "ZeroDivisionError"
+    assert data["error_message"] == "division by zero"
+    assert data["report_data"]["error"]["error_type"] == "ZeroDivisionError"
+    assert data["created_at"]
+
+
+def test_retrieve_unknown_report_returns_404(api_client):
+    response = api_client.get(
+        "/api/v1/reports/nonexistent-request-id"
+    )
+
+    assert response.status_code == 404

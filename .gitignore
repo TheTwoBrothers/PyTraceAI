@@ -9,3 +9,9 @@ build/
 dist/
 .ipynb_checkpoints/
 .env
+
+# Local databases
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
