@@ -1,5 +1,6 @@
 import pytest
-
+from app.dependencies import get_diagnosis_engine
+from app.schemas.analysis import DiagnosisResult
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -170,6 +171,64 @@ def test_retrieve_saved_report(api_client):
 def test_retrieve_unknown_report_returns_404(api_client):
     response = api_client.get(
         "/api/v1/reports/nonexistent-request-id"
+    )
+
+    assert response.status_code == 404
+
+class FakeDiagnosisEngine:
+
+    async def diagnose(self, report):
+        return DiagnosisResult(
+            root_cause="The denominator is zero.",
+            explanation="Division by zero caused the exception.",
+            suggested_fix="Check the denominator before division.",
+            code_example="if b != 0:\n    result = a / b",
+            confidence="high",
+            needs_more_context=False,
+            limitations=[]
+        )
+
+
+def test_run_and_retrieve_diagnosis(api_client):
+    report_response = api_client.post(
+        "/api/v1/diagnose",
+        json=sample_report()
+    )
+
+    request_id = report_response.json()["request_id"]
+
+    app.dependency_overrides[
+        get_diagnosis_engine
+    ] = lambda: FakeDiagnosisEngine()
+
+    response = api_client.post(
+        f"/api/v1/reports/{request_id}/diagnose"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["status"] == "completed"
+    assert data["diagnosis"]["root_cause"] == (
+        "The denominator is zero."
+    )
+
+    saved = api_client.get(
+        f"/api/v1/reports/{request_id}/diagnosis"
+    )
+
+    assert saved.status_code == 200
+    assert saved.json()["diagnosis"]["confidence"] == "high"
+
+
+def test_run_diagnosis_for_unknown_report(api_client):
+    app.dependency_overrides[
+        get_diagnosis_engine
+    ] = lambda: FakeDiagnosisEngine()
+
+    response = api_client.post(
+        "/api/v1/reports/unknown-request-id/diagnose"
     )
 
     assert response.status_code == 404

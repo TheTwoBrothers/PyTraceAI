@@ -40,6 +40,6 @@ def get_db():
 
 
 def init_db():
-    from .models import ExceptionReport
+    from .models import ExceptionReport, DiagnosisRecord
 
     Base.metadata.create_all(bind=engine)

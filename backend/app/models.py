@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     Column,
     DateTime,
+    ForeignKey,
     Integer,
     JSON,
     String,
@@ -45,6 +46,36 @@ class ExceptionReport(Base):
     )
 
     report_data = Column(
+        JSON,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+
+class DiagnosisRecord(Base):
+
+    __tablename__ = "diagnosis_records"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    request_id = Column(
+        String(36),
+        ForeignKey("exception_reports.request_id"),
+        unique=True,
+        nullable=False,
+        index=True
+    )
+
+    diagnosis_data = Column(
         JSON,
         nullable=False
     )
