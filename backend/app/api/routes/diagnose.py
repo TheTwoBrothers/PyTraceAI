@@ -1,5 +1,9 @@
 from datetime import datetime, timezone
-
+from ...services.diagnosis_cache import (
+    build_cache_signature,
+    get_cached_diagnosis,
+    save_cached_diagnosis
+)
 from fastapi import (
     APIRouter,
     Depends,
@@ -86,14 +90,37 @@ async def run_diagnosis(
             detail="Exception report not found."
         )
 
-    try:
-        result = await engine.diagnose(report.report_data)
+    signature = build_cache_signature(report.report_data)
 
-    except DiagnosisEngineError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Diagnosis generation failed."
-        ) from exc
+    cached_entry = get_cached_diagnosis(
+        db,
+        signature
+    )
+
+    cache_hit = cached_entry is not None
+
+    if cache_hit:
+        result = DiagnosisResult.model_validate(
+            cached_entry.diagnosis_data
+        )
+
+    else:
+        try:
+            result = await engine.diagnose(report.report_data)
+
+        except DiagnosisEngineError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Diagnosis generation failed."
+            ) from exc
+
+        save_cached_diagnosis(
+            db=db,
+            signature=signature,
+            error_type=report.error_type,
+            request_id=request_id,
+            diagnosis=result
+        )
 
     record = (
         db.query(DiagnosisRecord)
@@ -126,7 +153,8 @@ async def run_diagnosis(
         request_id=request_id,
         status="completed",
         diagnosis=result,
-        created_at=record.created_at
+        created_at=record.created_at,
+        cache_hit=cache_hit
     )
 
 

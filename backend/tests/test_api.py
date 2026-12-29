@@ -4,7 +4,8 @@ from app.schemas.analysis import DiagnosisResult
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-
+from app.dependencies import get_diagnosis_engine
+from app.schemas.analysis import DiagnosisResult
 from app.main import app
 from app.database import Base, get_db
 from app.models import ExceptionReport
@@ -232,3 +233,121 @@ def test_run_diagnosis_for_unknown_report(api_client):
     )
 
     assert response.status_code == 404
+
+class CountingDiagnosisEngine:
+
+    def __init__(self, confidence="high", needs_more_context=False):
+        self.calls = 0
+        self.confidence = confidence
+        self.needs_more_context = needs_more_context
+
+    async def diagnose(self, report):
+        self.calls += 1
+
+        return DiagnosisResult(
+            root_cause="The denominator is zero.",
+            explanation="Division by zero caused the exception.",
+            suggested_fix="Check the denominator before division.",
+            code_example="if b != 0:\n    result = a / b",
+            confidence=self.confidence,
+            needs_more_context=self.needs_more_context,
+            limitations=[]
+        )
+
+
+def test_matching_report_uses_cached_diagnosis(api_client):
+    engine = CountingDiagnosisEngine()
+
+    app.dependency_overrides[
+        get_diagnosis_engine
+    ] = lambda: engine
+
+    first_report = api_client.post(
+        "/api/v1/diagnose",
+        json=sample_report()
+    )
+
+    first_id = first_report.json()["request_id"]
+
+    first_result = api_client.post(
+        f"/api/v1/reports/{first_id}/diagnose"
+    )
+
+    assert first_result.status_code == 200
+    assert first_result.json()["cache_hit"] is False
+
+    second_report = api_client.post(
+        "/api/v1/diagnose",
+        json=sample_report()
+    )
+
+    second_id = second_report.json()["request_id"]
+
+    second_result = api_client.post(
+        f"/api/v1/reports/{second_id}/diagnose"
+    )
+
+    assert second_result.status_code == 200
+    assert second_result.json()["cache_hit"] is True
+
+    assert engine.calls == 1
+
+
+def test_different_code_does_not_use_cached_diagnosis(api_client):
+    engine = CountingDiagnosisEngine()
+
+    app.dependency_overrides[
+        get_diagnosis_engine
+    ] = lambda: engine
+
+    first_report = sample_report()
+
+    second_report = sample_report()
+    second_report["error"]["failing_frame"]["code_line"] = (
+        "total = x / y"
+    )
+
+    for report_data in (first_report, second_report):
+        response = api_client.post(
+            "/api/v1/diagnose",
+            json=report_data
+        )
+
+        request_id = response.json()["request_id"]
+
+        result = api_client.post(
+            f"/api/v1/reports/{request_id}/diagnose"
+        )
+
+        assert result.status_code == 200
+        assert result.json()["cache_hit"] is False
+
+    assert engine.calls == 2
+
+
+def test_low_confidence_diagnosis_is_not_cached(api_client):
+    engine = CountingDiagnosisEngine(
+        confidence="low",
+        needs_more_context=True
+    )
+
+    app.dependency_overrides[
+        get_diagnosis_engine
+    ] = lambda: engine
+
+    for _ in range(2):
+        response = api_client.post(
+            "/api/v1/diagnose",
+            json=sample_report()
+        )
+
+        request_id = response.json()["request_id"]
+
+        result = api_client.post(
+            f"/api/v1/reports/{request_id}/diagnose"
+        )
+
+        assert result.status_code == 200
+        assert result.json()["cache_hit"] is False
+
+    assert engine.calls == 2

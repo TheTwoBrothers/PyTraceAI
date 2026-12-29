@@ -48,3 +48,6 @@ class DiagnosisEngine:
             raise DiagnosisEngineError(
                 "The LLM returned an invalid diagnosis response."
             ) from exc
+        
+    async def aclose(self):
+        await self.provider.aclose()    

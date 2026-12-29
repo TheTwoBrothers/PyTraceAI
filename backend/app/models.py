@@ -85,3 +85,52 @@ class DiagnosisRecord(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False
     )
+class DiagnosisCache(Base):
+
+    __tablename__ = "diagnosis_cache"
+
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    signature = Column(
+        String(64),
+        unique=True,
+        nullable=False,
+        index=True
+    )
+
+    error_type = Column(
+        String(200),
+        nullable=False
+    )
+
+    source_request_id = Column(
+        String(36),
+        ForeignKey("exception_reports.request_id"),
+        nullable=False
+    )
+
+    diagnosis_data = Column(
+        JSON,
+        nullable=False
+    )
+
+    hit_count = Column(
+        Integer,
+        default=0,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+    last_hit_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )    

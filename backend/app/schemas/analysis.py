@@ -47,4 +47,6 @@ class DiagnosisRunResponse(BaseModel):
 
     diagnosis: DiagnosisResult
 
-    created_at: datetime    
+    created_at: datetime
+
+    cache_hit: bool = False  
