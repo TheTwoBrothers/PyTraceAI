@@ -50,3 +50,7 @@ class DiagnosisRunResponse(BaseModel):
     created_at: datetime
 
     cache_hit: bool = False  
+    
+    cache_hit: bool = False
+
+    cache_source: Literal["exact", "semantic", "none"] = "none"

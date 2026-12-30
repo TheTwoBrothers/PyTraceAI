@@ -9,6 +9,8 @@ from app.schemas.analysis import DiagnosisResult
 from app.main import app
 from app.database import Base, get_db
 from app.models import ExceptionReport
+from app.dependencies import get_semantic_cache
+from app.models import DiagnosisCache
 
 
 @pytest.fixture
@@ -299,6 +301,9 @@ def test_different_code_does_not_use_cached_diagnosis(api_client):
     app.dependency_overrides[
         get_diagnosis_engine
     ] = lambda: engine
+    app.dependency_overrides[
+    get_semantic_cache
+] = lambda: None
 
     first_report = sample_report()
 
@@ -351,3 +356,71 @@ def test_low_confidence_diagnosis_is_not_cached(api_client):
         assert result.json()["cache_hit"] is False
 
     assert engine.calls == 2
+
+class FakeSemanticCache:
+
+    async def find_cached(self, report, db):
+        return (
+            db.query(DiagnosisCache)
+            .first()
+        )
+
+    async def index_cached(self, report, entry):
+        return True
+
+
+def test_semantic_cache_reuses_similar_report(api_client):
+    engine = CountingDiagnosisEngine()
+    semantic_cache = FakeSemanticCache()
+
+    app.dependency_overrides[
+        get_diagnosis_engine
+    ] = lambda: engine
+
+    app.dependency_overrides[
+        get_semantic_cache
+    ] = lambda: semantic_cache
+
+    first_report = sample_report()
+
+    first_response = api_client.post(
+        "/api/v1/diagnose",
+        json=first_report
+    )
+
+    first_id = first_response.json()["request_id"]
+
+    first_result = api_client.post(
+        f"/api/v1/reports/{first_id}/diagnose"
+    )
+
+    assert first_result.status_code == 200
+    assert first_result.json()["cache_hit"] is False
+    assert first_result.json()["cache_source"] == "none"
+
+    second_report = sample_report()
+
+    second_report["error"]["error_message"] = (
+        "division or modulo by zero"
+    )
+
+    second_report["error"]["failing_frame"]["code_line"] = (
+        "total = numerator / denominator"
+    )
+
+    second_response = api_client.post(
+        "/api/v1/diagnose",
+        json=second_report
+    )
+
+    second_id = second_response.json()["request_id"]
+
+    second_result = api_client.post(
+        f"/api/v1/reports/{second_id}/diagnose"
+    )
+
+    assert second_result.status_code == 200
+    assert second_result.json()["cache_hit"] is True
+    assert second_result.json()["cache_source"] == "semantic"
+
+    assert engine.calls == 1

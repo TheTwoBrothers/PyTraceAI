@@ -15,3 +15,7 @@ backend/data/
 *.db
 *.sqlite
 *.sqlite3
+
+# ChromaDB local vector storage
+backend/chroma-data/
+backend/chroma-data-native/

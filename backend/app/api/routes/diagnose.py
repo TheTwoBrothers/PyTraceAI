@@ -1,42 +1,37 @@
 from datetime import datetime, timezone
-from ...services.diagnosis_cache import (
-    build_cache_signature,
-    get_cached_diagnosis,
-    save_cached_diagnosis
-)
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    status
-)
 
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from ...database import get_db
-from ...dependencies import get_diagnosis_engine
-from ...models import DiagnosisRecord
-
+from ...dependencies import (
+    get_diagnosis_engine,
+    get_semantic_cache
+)
+from ...models import DiagnosisRecord, DiagnosisCache
 from ...schemas.diagnosis import (
     DiagnosisRequest,
     DiagnosisResponse,
     StoredReportResponse
 )
-
 from ...schemas.analysis import (
     DiagnosisResult,
     DiagnosisRunResponse
 )
-
 from ...services.diagnosis_service import (
     accept_report,
     get_report
 )
-
 from ...services.diagnosis_engine import (
     DiagnosisEngine,
     DiagnosisEngineError
 )
+from ...services.diagnosis_cache import (
+    build_cache_signature,
+    get_cached_diagnosis,
+    save_cached_diagnosis
+)
+from ...services.semantic_cache import SemanticDiagnosisCache
 
 
 router = APIRouter()
@@ -80,7 +75,10 @@ def retrieve_report(
 async def run_diagnosis(
     request_id: str,
     db: Session = Depends(get_db),
-    engine: DiagnosisEngine = Depends(get_diagnosis_engine)
+    engine: DiagnosisEngine = Depends(get_diagnosis_engine),
+    semantic_cache: SemanticDiagnosisCache | None = Depends(
+        get_semantic_cache
+    )
 ):
     report = get_report(request_id, db)
 
@@ -92,35 +90,78 @@ async def run_diagnosis(
 
     signature = build_cache_signature(report.report_data)
 
-    cached_entry = get_cached_diagnosis(
-        db,
-        signature
-    )
+    exact_entry = get_cached_diagnosis(db, signature)
 
-    cache_hit = cached_entry is not None
+    cache_hit = False
+    cache_source = "none"
 
-    if cache_hit:
+    if exact_entry is not None:
         result = DiagnosisResult.model_validate(
-            cached_entry.diagnosis_data
+            exact_entry.diagnosis_data
         )
+
+        cache_hit = True
+        cache_source = "exact"
 
     else:
-        try:
-            result = await engine.diagnose(report.report_data)
+        semantic_entry = None
 
-        except DiagnosisEngineError as exc:
-            raise HTTPException(
-                status_code=502,
-                detail="Diagnosis generation failed."
-            ) from exc
+        if semantic_cache is not None:
+            semantic_entry = await semantic_cache.find_cached(
+                report.report_data,
+                db
+            )
 
-        save_cached_diagnosis(
-            db=db,
-            signature=signature,
-            error_type=report.error_type,
-            request_id=request_id,
-            diagnosis=result
+        if semantic_entry is not None:
+            result = DiagnosisResult.model_validate(
+                semantic_entry.diagnosis_data
+            )
+
+            cache_hit = True
+            cache_source = "semantic"
+
+            # Save the diagnosis under this report's exact signature too.
+            save_cached_diagnosis(
+                db=db,
+                signature=signature,
+                error_type=report.error_type,
+                request_id=request_id,
+                diagnosis=result
+            )
+
+        else:
+            try:
+                result = await engine.diagnose(
+                    report.report_data
+                )
+
+            except DiagnosisEngineError as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Diagnosis generation failed."
+                ) from exc
+
+            save_cached_diagnosis(
+                db=db,
+                signature=signature,
+                error_type=report.error_type,
+                request_id=request_id,
+                diagnosis=result
+            )
+
+    # Index this diagnosis for future semantic searches.
+    if semantic_cache is not None and signature is not None:
+        entry = (
+            db.query(DiagnosisCache)
+            .filter(DiagnosisCache.signature == signature)
+            .first()
         )
+
+        if entry is not None:
+            await semantic_cache.index_cached(
+                report.report_data,
+                entry
+            )
 
     record = (
         db.query(DiagnosisRecord)
@@ -154,7 +195,8 @@ async def run_diagnosis(
         status="completed",
         diagnosis=result,
         created_at=record.created_at,
-        cache_hit=cache_hit
+        cache_hit=cache_hit,
+        cache_source=cache_source
     )
 
 
