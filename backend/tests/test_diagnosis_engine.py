@@ -105,3 +105,57 @@ def test_engine_handles_provider_failure():
 def test_engine_requires_provider():
     with pytest.raises(TypeError):
         DiagnosisEngine(None)
+class FakeDocumentationRetriever:
+
+    def __init__(self):
+        self.received_query = None
+
+    async def retrieve(self, query, top_k=5):
+        self.received_query = query
+
+        return [{
+            "source_title": "Built-in Exceptions",
+            "source_url": "https://docs.python.org/3.13/library/exceptions.html",
+            "document": "ZeroDivisionError is raised when division or modulo by zero occurs.",
+            "distance": 0.1
+        }]
+
+
+def test_engine_includes_retrieved_documentation():
+    provider = FakeLLMProvider(valid_response())
+    retriever = FakeDocumentationRetriever()
+
+    engine = DiagnosisEngine(
+        provider,
+        retriever=retriever
+    )
+
+    asyncio.run(engine.diagnose(sample_report()))
+
+    assert "ZeroDivisionError" in retriever.received_query
+    assert "Built-in Exceptions" in provider.received_user_prompt
+    assert "ZeroDivisionError is raised" in provider.received_user_prompt
+    assert "https://docs.python.org/3.13/" in provider.received_user_prompt
+
+
+def test_engine_continues_when_rag_fails():
+
+    class BrokenRetriever:
+
+        async def retrieve(self, query, top_k=5):
+            raise RuntimeError("ChromaDB unavailable")
+
+    provider = FakeLLMProvider(valid_response())
+
+    engine = DiagnosisEngine(
+        provider,
+        retriever=BrokenRetriever()
+    )
+
+    result = asyncio.run(
+        engine.diagnose(sample_report())
+    )
+
+    assert result.root_cause == "Division by zero."
+    assert "ZeroDivisionError" in provider.received_user_prompt
+    assert "RETRIEVED_DOCUMENTATION_START" not in provider.received_user_prompt

@@ -1,8 +1,17 @@
+import logging
+
 from pydantic import ValidationError
 
 from ..llm import LLMProvider
 from ..schemas.analysis import DiagnosisResult
-from .prompt_builder import SYSTEM_PROMPT, build_user_prompt
+from .prompt_builder import (
+    SYSTEM_PROMPT,
+    build_user_prompt,
+    build_retrieval_query
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 class DiagnosisEngineError(Exception):
@@ -11,17 +20,39 @@ class DiagnosisEngineError(Exception):
 
 class DiagnosisEngine:
 
-    def __init__(self, provider: LLMProvider):
+    def __init__(self, provider: LLMProvider, retriever=None):
         if not isinstance(provider, LLMProvider):
             raise TypeError(
                 "provider must implement LLMProvider."
             )
 
         self.provider = provider
+        self.retriever = retriever
 
     async def diagnose(self, report) -> DiagnosisResult:
 
-        user_prompt = build_user_prompt(report)
+        documentation = []
+
+        if self.retriever is not None:
+            try:
+                query = build_retrieval_query(report)
+
+                if query:
+                    documentation = await self.retriever.retrieve(
+                        query,
+                        top_k=3
+                    )
+
+            except Exception:
+                logger.exception(
+                    "RAG retrieval failed. "
+                    "Continuing diagnosis without documentation."
+                )
+
+        user_prompt = build_user_prompt(
+            report,
+            documentation
+        )
 
         try:
             raw_response = await self.provider.generate(
@@ -48,6 +79,6 @@ class DiagnosisEngine:
             raise DiagnosisEngineError(
                 "The LLM returned an invalid diagnosis response."
             ) from exc
-        
+
     async def aclose(self):
-        await self.provider.aclose()    
+        await self.provider.aclose()
