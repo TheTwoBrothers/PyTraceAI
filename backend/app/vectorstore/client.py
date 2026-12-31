@@ -98,6 +98,39 @@ class ChromaVectorStore:
             raise ChromaClientError(
                 "Could not query ChromaDB."
             ) from exc
+    def query_documents(self, embedding, n_results=None):
+        try:
+            result = self.collection.query(
+                query_embeddings=[embedding],
+                n_results=n_results or self.config.n_results,
+                include=[
+                    "metadatas",
+                    "documents",
+                    "distances"
+                ]
+            )
+
+            ids = result.get("ids") or [[]]
+            distances = result.get("distances") or [[]]
+            metadatas = result.get("metadatas") or [[]]
+            documents = result.get("documents") or [[]]
+
+            matches = []
+
+            for index, record_id in enumerate(ids[0]):
+                matches.append({
+                    "id": record_id,
+                    "distance": distances[0][index],
+                    "metadata": metadatas[0][index],
+                    "document": documents[0][index]
+                })
+
+            return matches
+
+        except Exception as exc:
+            raise ChromaClientError(
+                "Could not query documentation from ChromaDB."
+            ) from exc    
 
     def count(self):
         return self.collection.count()

@@ -1,4 +1,5 @@
 import hashlib
+from app.rag.config import RAG_COLLECTION
 
 from app.rag.chunker import chunk_text
 from app.rag.loader import fetch_documentation_pages
