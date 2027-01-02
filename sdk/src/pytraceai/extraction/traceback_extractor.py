@@ -2,6 +2,9 @@ import traceback
 import linecache
 
 
+MAX_FRAMES = 50
+
+
 def get_code_context(filename, lineno, context_lines=2):
     lines = linecache.getlines(filename)
 
@@ -115,6 +118,9 @@ def extract_error(
 
     while last_tb is not None and last_tb.tb_next is not None:
         last_tb = last_tb.tb_next
+
+    # Keep the innermost frames; the backend accepts at most 100.
+    frames = frames[-MAX_FRAMES:]
 
     for index, frame in enumerate(frames):
         frame_data = {

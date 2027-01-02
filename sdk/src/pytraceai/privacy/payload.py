@@ -12,41 +12,26 @@ def _serialized_size(payload):
 
 
 def _truncate(value, max_chars, max_items):
+    # Keep the end of strings and lists: tracebacks and stacks finish
+    # with the failing line. No markers inside lists, so the schema holds.
     if isinstance(value, str):
-        if len(value) > max_chars:
-            return value[:max_chars] + "... [truncated]"
-        return value
+        if len(value) <= max_chars:
+            return value
+
+        half = max_chars // 2
+        return value[:half] + " ...[truncated]... " + value[-half:]
 
     if isinstance(value, dict):
-        result = {}
+        return {
+            key: _truncate(item, max_chars, max_items)
+            for key, item in value.items()
+        }
 
-        for index, (key, item) in enumerate(value.items()):
-            if index >= max_items:
-                result["_omitted_fields"] = len(value) - max_items
-                break
-
-            result[key] = _truncate(item, max_chars, max_items)
-
-        return result
-
-    if isinstance(value, list):
-        result = [
+    if isinstance(value, (list, tuple)):
+        return [
             _truncate(item, max_chars, max_items)
-            for item in value[:max_items]
+            for item in value[-max_items:]
         ]
-
-        if len(value) > max_items:
-            result.append({
-                "_omitted_items": len(value) - max_items
-            })
-
-        return result
-
-    if isinstance(value, tuple):
-        return tuple(
-            _truncate(item, max_chars, max_items)
-            for item in value[:max_items]
-        )
 
     return value
 
@@ -57,27 +42,21 @@ def limit_payload_size(payload, max_bytes):
     if original_size <= max_bytes:
         return payload
 
-    limits = [
-        (2048, 50),
-        (1024, 25),
-        (512, 12),
-        (256, 6),
-        (128, 3),
-        (64, 1),
-        (32, 0)
-    ]
-
-    for max_chars, max_items in limits:
+    for max_chars, max_items in ((2048, 20), (512, 5), (128, 1)):
         result = _truncate(payload, max_chars, max_items)
-
-        if isinstance(result, dict):
-            result["_payload_truncated"] = True
+        result["_payload_truncated"] = True
 
         if _serialized_size(result) <= max_bytes:
             return result
 
+    error = payload.get("error") or {}
+
     return {
+        "execution_environment": payload.get("execution_environment"),
+        "error": {
+            "error_type": str(error.get("error_type", "Unknown"))[:100],
+            "error_message": str(error.get("error_message", ""))[:100]
+        },
         "_payload_truncated": True,
-        "message": "Report exceeded the configured payload limit.",
         "original_payload_size_bytes": original_size
     }

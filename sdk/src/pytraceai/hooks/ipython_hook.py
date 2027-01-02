@@ -1,3 +1,4 @@
+import inspect
 from collections import deque
 
 from ..extraction import extract_error, CaptureConfig
@@ -79,6 +80,7 @@ class IPythonHook:
                 (Exception,),
                 self._handler
             )
+            self._installed_handler = self.shell.CustomTB
         except Exception:
             self.shell.events.unregister(
                 "pre_run_cell",
@@ -134,20 +136,13 @@ class IPythonHook:
         tb,
         tb_offset=None
     ):
-        if isinstance(exc_value, (KeyboardInterrupt, SystemExit)):
-            return shell.InteractiveTB.structured_traceback(
-                exc_type,
-                exc_value,
-                tb,
-                tb_offset=tb_offset
-            )
+        # IPython ignores the return value, so the traceback is shown here.
+        self._show_traceback(shell, exc_type, exc_value, tb, tb_offset)
 
-        self._process_exception(
-            exc_type,
-            exc_value,
-            tb
-        )
+        if not isinstance(exc_value, (KeyboardInterrupt, SystemExit)):
+            self._process_exception(exc_type, exc_value, tb)
 
+    def _show_traceback(self, shell, exc_type, exc_value, tb, tb_offset):
         previous_handler = self._previous_handler
         previous_exceptions = self._previous_exceptions
 
@@ -156,21 +151,23 @@ class IPythonHook:
             and previous_exceptions
             and isinstance(exc_value, previous_exceptions)
         ):
+            # A handler registered through IPython is already bound.
+            args = () if inspect.ismethod(previous_handler) else (shell,)
+
             try:
-                return previous_handler(
-                    shell,
+                previous_handler(
+                    *args,
                     exc_type,
                     exc_value,
                     tb,
                     tb_offset=tb_offset
                 )
+                return
             except Exception:
                 pass
 
-        return shell.InteractiveTB.structured_traceback(
-            exc_type,
-            exc_value,
-            tb,
+        shell.showtraceback(
+            (exc_type, exc_value, tb),
             tb_offset=tb_offset
         )
 
@@ -186,10 +183,9 @@ class IPythonHook:
         except (ValueError, KeyError):
             pass
 
-        if getattr(self.shell, "CustomTB", None) is self._handler:
-            self.shell.set_custom_exc(
-                self._previous_exceptions,
-                self._previous_handler
-            )
+        if getattr(self.shell, "CustomTB", None) is self._installed_handler:
+            # Assign directly: set_custom_exc would wrap the old handler again.
+            self.shell.custom_exceptions = self._previous_exceptions
+            self.shell.CustomTB = self._previous_handler
 
         self._installed = False

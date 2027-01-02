@@ -209,7 +209,8 @@ class ExceptionHookManager:
 
         self._call_original(
             previous,
-            threading.__excepthook__,
+            # Added in Python 3.10.
+            getattr(threading, "__excepthook__", previous),
             args
         )
 

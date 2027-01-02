@@ -16,21 +16,16 @@ class FakeEvents:
             del self.callbacks[name]
 
 
-class FakeInteractiveTB:
-
-    def structured_traceback(
-        self, exc_type, exc_value, tb, tb_offset=None
-    ):
-        return ["Normal IPython traceback"]
-
-
 class FakeShell:
 
     def __init__(self):
         self.events = FakeEvents()
-        self.InteractiveTB = FakeInteractiveTB()
+        self.shown = []
         self.custom_exceptions = ()
         self.CustomTB = None
+
+    def showtraceback(self, exc_tuple, tb_offset=None):
+        self.shown.append(exc_tuple[0])
 
     def set_custom_exc(self, exceptions, handler):
         self.custom_exceptions = exceptions
@@ -55,7 +50,7 @@ def test_ipython_exception_detection():
     try:
         10 / 0
     except ZeroDivisionError as exc:
-        result = shell.CustomTB(
+        shell.CustomTB(
             shell,
             type(exc),
             exc,
@@ -67,7 +62,7 @@ def test_ipython_exception_detection():
     assert events[0]["error"]["error_type"] == "ZeroDivisionError"
     assert events[0]["cell_source"] == "x = 10\nprint(x)"
     assert len(events[0]["recent_cells"]) == 1
-    assert result == ["Normal IPython traceback"]
+    assert shell.shown == [ZeroDivisionError]
 
     hook.uninstall()
 

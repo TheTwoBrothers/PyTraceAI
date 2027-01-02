@@ -1,9 +1,12 @@
 import asyncio
+import atexit
+import os
 
 from .hooks import ExceptionHookManager, IPythonHook
 from .privacy import PrivacyController
 from .extraction import CaptureConfig
 from .client import BackendConfig, BackendReporter
+from .renderer import print_diagnosis, print_notice
 
 __version__ = "0.1.0"
 
@@ -20,12 +23,19 @@ def start(
     capture_config=None,
     backend_url=None,
     backend_timeout=5.0,
-    backend_queue_size=100
+    backend_queue_size=100,
+    diagnose=True,
+    diagnosis_timeout=90.0,
+    api_key=None
 ):
     global _manager, _ipython_hook, _backend_reporter
 
     if _manager is not None:
-        return
+        # "pytraceai run" starts without a backend; let the script add one.
+        if backend_url is None or _backend_reporter is not None:
+            return
+
+        stop()
 
     capture_config = capture_config or CaptureConfig()
 
@@ -47,10 +57,16 @@ def start(
         backend_config = BackendConfig(
             base_url=backend_url,
             timeout_seconds=backend_timeout,
-            queue_size=backend_queue_size
+            queue_size=backend_queue_size,
+            diagnosis_timeout=diagnosis_timeout,
+            api_key=api_key or os.getenv("PYTRACEAI_API_KEY")
         )
 
-        reporter = BackendReporter(config=backend_config)
+        reporter = BackendReporter(
+            config=backend_config,
+            on_diagnosis=print_diagnosis if diagnose else None,
+            on_error=print_notice
+        )
 
         def report_callback(payload):
             reporter.submit(payload)
@@ -107,6 +123,10 @@ def start(
     _ipython_hook = ipython_hook
     _backend_reporter = reporter
 
+    if reporter is not None:
+        # The worker is a daemon thread, so flush before Python exits.
+        atexit.register(reporter.close)
+
 
 def install_asyncio(loop=None):
     if _manager is None:
@@ -135,6 +155,7 @@ def stop():
                 manager.uninstall()
         finally:
             if reporter is not None:
+                atexit.unregister(reporter.close)
                 reporter.close()
 
 
@@ -142,5 +163,6 @@ __all__ = [
     "start",
     "stop",
     "install_asyncio",
+    "CaptureConfig",
     "__version__"
 ]

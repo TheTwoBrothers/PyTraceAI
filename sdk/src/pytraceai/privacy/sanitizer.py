@@ -8,6 +8,7 @@ SECRET_WORDS = {
     "password",
     "passwd",
     "secret",
+    "apikey",
     "token",
     "credential",
     "credentials",
@@ -68,7 +69,7 @@ _PATTERNS = [
     ),
     (
         re.compile(
-            r"(https?://)[^\s/:@]+:[^\s/@]+@",
+            r"\b([a-z][a-z0-9+.-]*://)[^\s/:@]*:[^\s/]+@",
             re.IGNORECASE
         ),
         r"\1[REDACTED]@"

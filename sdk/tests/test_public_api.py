@@ -111,7 +111,7 @@ def test_public_api_queues_backend_report(monkeypatch):
 
     class FakeReporter:
 
-        def __init__(self, config):
+        def __init__(self, config, **callbacks):
             self.config = config
 
         def submit(self, payload):

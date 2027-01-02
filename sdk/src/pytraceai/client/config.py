@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from math import isfinite
+from typing import Optional
 from urllib.parse import urlsplit
 
 
@@ -10,6 +11,8 @@ class BackendConfig:
     endpoint: str = "/api/v1/diagnose"
     timeout_seconds: float = 5.0
     queue_size: int = 100
+    diagnosis_timeout: float = 90.0
+    api_key: Optional[str] = None
 
     def __post_init__(self):
         if not isinstance(self.base_url, str):
@@ -51,3 +54,10 @@ class BackendConfig:
             or not 1 <= self.queue_size <= 10000
         ):
             raise ValueError("queue_size must be between 1 and 10000.")
+
+        if (
+            isinstance(self.diagnosis_timeout, bool)
+            or not isinstance(self.diagnosis_timeout, (int, float))
+            or not 0 < self.diagnosis_timeout <= 300
+        ):
+            raise ValueError("diagnosis_timeout must be between 0 and 300.")
