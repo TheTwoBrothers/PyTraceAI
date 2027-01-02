@@ -4,42 +4,36 @@ from app.rag.evaluation import (
     evaluate_case,
     aggregate_metrics
 )
-from app.rag.evaluation_cases import EVALUATION_CASES
+from app.rag.config import RAG_DEFAULT_TOP_K
+from app.rag.evaluation_cases import BASELINE_COUNT, EVALUATION_CASES
 from app.rag.retriever import DocumentationRetriever
 
 
-SOURCE_K = 5
-CHUNK_CANDIDATES = 146
+def print_metrics(title, scores):
+    print(f"\n========== {title} ({len(scores)} queries) ==========")
+
+    for name, value in aggregate_metrics(scores).items():
+        print(f"{name.replace('_at_k', f'@{RAG_DEFAULT_TOP_K}')}: {value:.4f}")
 
 
 async def run_evaluation():
     retriever = DocumentationRetriever()
     scores = []
 
-    print("\n========== PyTraceAI RAG EVALUATION ==========\n")
-
     for case in EVALUATION_CASES:
         print(f"\n--- {case['name']} ---")
 
-        results = await retriever.retrieve(
-            case["query"],
-            top_k=CHUNK_CANDIDATES
-        )
+        results = await retriever.retrieve(case["query"])
 
         score = evaluate_case(
             results,
             case["relevant_sources"],
-            k=SOURCE_K
+            k=RAG_DEFAULT_TOP_K
         )
-
         scores.append(score)
 
-        for rank, source in enumerate(
-            score["retrieved_sources"], 1
-        ):
-            relevant = (
-                source["source_url"] in case["relevant_sources"]
-            )
+        for rank, source in enumerate(score["retrieved_sources"], 1):
+            relevant = source["source_url"] in case["relevant_sources"]
 
             print(
                 f"{rank}. {source['source_title']} "
@@ -47,27 +41,8 @@ async def run_evaluation():
                 f"| relevant={relevant}"
             )
 
-        print(
-            f"Precision@5: {score['precision_at_k']:.3f}"
-        )
-        print(
-            f"Recall@5: {score['recall_at_k']:.3f}"
-        )
-        print(
-            f"Hit@5: {score['hit_at_k']}"
-        )
-        print(
-            f"Reciprocal Rank: {score['reciprocal_rank']:.3f}"
-        )
-
-    metrics = aggregate_metrics(scores)
-
-    print("\n========== AGGREGATE RESULTS ==========")
-
-    for name, value in metrics.items():
-        print(f"{name}: {value:.4f}")
-
-    print(f"\nQueries evaluated: {len(scores)}")
+    print_metrics("ORIGINAL CASES", scores[:BASELINE_COUNT])
+    print_metrics("ALL CASES", scores)
 
 
 if __name__ == "__main__":

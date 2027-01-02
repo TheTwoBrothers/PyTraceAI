@@ -10,8 +10,6 @@ from app.vectorstore import (
 )
 
 
-RAG_COLLECTION = "pytraceai_rag_docs"
-
 
 def create_record_id(url, chunk_index):
     value = f"{url}:{chunk_index}"
@@ -22,7 +20,7 @@ def create_record_id(url, chunk_index):
 
 
 def ingest_documentation():
-    print("Fetching official Python documentation...")
+    print("Fetching official documentation...")
 
     pages, failures = fetch_documentation_pages()
 
@@ -53,6 +51,11 @@ def ingest_documentation():
             f"({len(chunks)} chunks)"
         )
 
+        # Drop the old chunks so a shorter page leaves nothing stale.
+        store.delete_source(page.url)
+
+        official_python = page.url.startswith("https://docs.python.org/")
+
         for index, chunk in enumerate(chunks):
             document = (
                 f"Documentation: {page.title}\n"
@@ -68,11 +71,14 @@ def ingest_documentation():
             )
 
             metadata = {
-                "source_type": "official_python_docs",
+                "source_type": (
+                    "official_python_docs" if official_python
+                    else "official_library_docs"
+                ),
                 "source_url": page.url,
                 "source_title": page.title,
                 "chunk_index": index,
-                "python_version": "3.13"
+                "python_version": "3.13" if official_python else ""
             }
 
             store.upsert(

@@ -43,5 +43,38 @@ EVALUATION_CASES = [
         "name": "Threading",
         "query": "Python threading uncaught exceptions thread exception handling excepthook",
         "relevant_sources": [DOCS + "library/threading.html"]
+    },
+    {
+        "name": "Pathlib",
+        "query": "Python pathlib Path FileNotFoundError when opening or joining file paths",
+        "relevant_sources": [DOCS + "library/pathlib.html"]
+    },
+    {
+        "name": "Collections",
+        "query": "Python collections deque defaultdict Counter container datatypes",
+        "relevant_sources": [DOCS + "library/collections.html"]
+    },
+    {
+        "name": "JSON",
+        "query": "Python json JSONDecodeError expecting value when parsing a string",
+        "relevant_sources": [DOCS + "library/json.html"]
+    },
+    {
+        "name": "Logging",
+        "query": "Python logging configure handlers and log exception messages",
+        "relevant_sources": [DOCS + "library/logging.html"]
+    },
+    {
+        "name": "Subprocess",
+        "query": "Python subprocess CalledProcessError command returned non-zero exit status",
+        "relevant_sources": [DOCS + "library/subprocess.html"]
+    },
+    {
+        "name": "Futures",
+        "query": "Python ThreadPoolExecutor future result raises exception from worker",
+        "relevant_sources": [DOCS + "library/concurrent.futures.html"]
     }
 ]
+
+# The first eight cases are the original benchmark.
+BASELINE_COUNT = 8

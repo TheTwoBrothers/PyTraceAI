@@ -109,12 +109,24 @@ def get_cached_diagnosis(db: Session, signature):
     return entry
 
 
+def dump_diagnosis(diagnosis: DiagnosisResult, sources):
+    return {**diagnosis.model_dump(mode="json"), "sources": sources}
+
+
+def load_diagnosis(data):
+    data = dict(data)
+    sources = data.pop("sources", [])
+
+    return DiagnosisResult.model_validate(data), sources
+
+
 def save_cached_diagnosis(
     db: Session,
     signature,
     error_type,
     request_id,
-    diagnosis: DiagnosisResult
+    diagnosis: DiagnosisResult,
+    sources=()
 ):
     if not signature:
         return False
@@ -139,7 +151,7 @@ def save_cached_diagnosis(
         signature=signature,
         error_type=error_type,
         source_request_id=request_id,
-        diagnosis_data=diagnosis.model_dump(mode="json")
+        diagnosis_data=dump_diagnosis(diagnosis, list(sources))
     )
 
     db.add(entry)

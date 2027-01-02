@@ -39,6 +39,13 @@ class DiagnosisResult(BaseModel):
         default_factory=list,
         max_length=10
     )
+class DocumentationSource(BaseModel):
+
+    title: str | None = None
+    url: str
+    excerpt: str = ""
+
+
 class DiagnosisRunResponse(BaseModel):
 
     request_id: str
@@ -49,8 +56,8 @@ class DiagnosisRunResponse(BaseModel):
 
     created_at: datetime
 
-    cache_hit: bool = False  
-    
     cache_hit: bool = False
 
     cache_source: Literal["exact", "semantic", "none"] = "none"
+
+    sources: list[DocumentationSource] = Field(default_factory=list)

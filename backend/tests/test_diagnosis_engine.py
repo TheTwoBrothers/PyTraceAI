@@ -159,3 +159,15 @@ def test_engine_continues_when_rag_fails():
     assert result.root_cause == "Division by zero."
     assert "ZeroDivisionError" in provider.received_user_prompt
     assert "RETRIEVED_DOCUMENTATION_START" not in provider.received_user_prompt
+
+
+def test_engine_records_documentation_sources():
+    engine = DiagnosisEngine(
+        FakeLLMProvider(valid_response()),
+        retriever=FakeDocumentationRetriever()
+    )
+
+    asyncio.run(engine.diagnose(sample_report()))
+
+    assert engine.sources[0]["title"] == "Built-in Exceptions"
+    assert engine.sources[0]["url"].startswith("https://docs.python.org/")

@@ -1,10 +1,26 @@
+import os
+import secrets
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, Header, HTTPException
 
 from .api.routes.diagnose import router as diagnose_router
 from .database import init_db
 from .middleware import MaxBodySizeMiddleware
+
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+
+def require_api_key(x_api_key: str = Header(default="")):
+    expected = os.getenv("PYTRACEAI_API_KEY")
+
+    if expected and not secrets.compare_digest(
+        x_api_key.encode(), expected.encode()
+    ):
+        raise HTTPException(status_code=401, detail="Invalid API key.")
 
 
 @asynccontextmanager
@@ -27,7 +43,8 @@ app.add_middleware(
 
 app.include_router(
     diagnose_router,
-    prefix="/api/v1"
+    prefix="/api/v1",
+    dependencies=[Depends(require_api_key)]
 )
 
 

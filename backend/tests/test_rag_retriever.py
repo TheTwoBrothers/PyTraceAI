@@ -54,7 +54,51 @@ def test_retriever_returns_documents_and_metadata():
     assert results[0]["source_title"] == "Built-in Exceptions"
     assert results[0]["source_url"].startswith("https://docs.python.org/")
     assert results[0]["distance"] == 0.12
-    assert store.n_results == 3
+    assert store.n_results == 60
+
+
+def test_retriever_returns_distinct_sources():
+
+    class RepeatedStore:
+
+        def query_documents(self, embedding, n_results=None):
+            assert n_results == 50
+
+            return [
+                {
+                    "id": str(index),
+                    "document": "text",
+                    "distance": index / 10,
+                    "metadata": {"source_url": url}
+                }
+                for index, url in enumerate("aaabacd")
+            ]
+
+    retriever = DocumentationRetriever(
+        store=RepeatedStore(),
+        embedder=FakeEmbedder()
+    )
+
+    results = asyncio.run(retriever.retrieve("error", top_k=2))
+
+    assert [item["source_url"] for item in results] == ["a", "b"]
+    assert [item["distance"] for item in results] == [0.0, 0.3]
+
+
+def test_delete_source_removes_only_that_page(tmp_path):
+    store = ChromaVectorStore(
+        ChromaConfig(
+            persist_directory=tmp_path / "chroma",
+            collection_name="rag_delete_test"
+        )
+    )
+
+    for name in ("a", "b"):
+        store.upsert(name, [1.0, 0.0, 0.0], name, {"source_url": name})
+
+    store.delete_source("a")
+
+    assert store.count() == 1
 
 
 def test_retriever_rejects_empty_query():

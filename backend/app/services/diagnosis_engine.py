@@ -28,6 +28,7 @@ class DiagnosisEngine:
 
         self.provider = provider
         self.retriever = retriever
+        self.sources = []
 
     async def diagnose(self, report) -> DiagnosisResult:
 
@@ -38,16 +39,24 @@ class DiagnosisEngine:
                 query = build_retrieval_query(report)
 
                 if query:
-                    documentation = await self.retriever.retrieve(
-                        query,
-                        top_k=3
-                    )
+                    documentation = await self.retriever.retrieve(query)
 
             except Exception:
                 logger.exception(
                     "RAG retrieval failed. "
                     "Continuing diagnosis without documentation."
                 )
+
+        self.sources = [
+            {
+                "title": item.get("source_title"),
+                "url": item["source_url"],
+                # Skip the "Documentation / Source" header added at ingestion.
+                "excerpt": item.get("document", "").split("\n\n", 1)[-1][:300]
+            }
+            for item in documentation
+            if item.get("source_url")
+        ]
 
         user_prompt = build_user_prompt(
             report,
@@ -61,6 +70,7 @@ class DiagnosisEngine:
             )
 
         except Exception as exc:
+            logger.exception("LLM request failed.")
             raise DiagnosisEngineError(
                 "The LLM provider failed to generate a diagnosis."
             ) from exc

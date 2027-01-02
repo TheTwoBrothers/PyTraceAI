@@ -18,8 +18,7 @@ Instructions:
 7. Set confidence to low, medium, or high based on the available evidence.
 8. Mention important uncertainty in limitations.
 9. Use retrieved documentation as supporting reference material.
-10. When documentation supports your explanation, mention its title
-    and URL in the explanation.
+10. Do not mention documentation titles or URLs in your answer.
 11. Do not assume retrieved documentation proves something that
     the exception report does not support.
 

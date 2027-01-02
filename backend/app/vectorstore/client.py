@@ -60,77 +60,44 @@ class ChromaVectorStore:
         function_name,
         n_results=None
     ):
+        return self._query(embedding, n_results, {
+            "$and": [
+                {"error_type": {"$eq": error_type}},
+                {"function_name": {"$eq": function_name}}
+            ]
+        })
+
+    def query_documents(self, embedding, n_results=None):
+        return self._query(embedding, n_results)
+
+    def _query(self, embedding, n_results, where=None):
         try:
             result = self.collection.query(
                 query_embeddings=[embedding],
                 n_results=n_results or self.config.n_results,
-                where={
-    "$and": [
-        {"error_type": {"$eq": error_type}},
-        {"function_name": {"$eq": function_name}}
-    ]
-},
-                include=[
-                    "metadatas",
-                    "documents",
-                    "distances"
-                ]
+                where=where,
+                include=["metadatas", "documents", "distances"]
             )
 
-            ids = result.get("ids") or [[]]
-            distances = result.get("distances") or [[]]
-            metadatas = result.get("metadatas") or [[]]
-            documents = result.get("documents") or [[]]
+            ids = (result.get("ids") or [[]])[0]
 
-            matches = []
-
-            for index, record_id in enumerate(ids[0]):
-                matches.append({
+            return [
+                {
                     "id": record_id,
-                    "distance": distances[0][index],
-                    "metadata": metadatas[0][index],
-                    "document": documents[0][index]
-                })
-
-            return matches
+                    "distance": result["distances"][0][index],
+                    "metadata": result["metadatas"][0][index],
+                    "document": result["documents"][0][index]
+                }
+                for index, record_id in enumerate(ids)
+            ]
 
         except Exception as exc:
             raise ChromaClientError(
                 "Could not query ChromaDB."
             ) from exc
-    def query_documents(self, embedding, n_results=None):
-        try:
-            result = self.collection.query(
-                query_embeddings=[embedding],
-                n_results=n_results or self.config.n_results,
-                include=[
-                    "metadatas",
-                    "documents",
-                    "distances"
-                ]
-            )
 
-            ids = result.get("ids") or [[]]
-            distances = result.get("distances") or [[]]
-            metadatas = result.get("metadatas") or [[]]
-            documents = result.get("documents") or [[]]
-
-            matches = []
-
-            for index, record_id in enumerate(ids[0]):
-                matches.append({
-                    "id": record_id,
-                    "distance": distances[0][index],
-                    "metadata": metadatas[0][index],
-                    "document": documents[0][index]
-                })
-
-            return matches
-
-        except Exception as exc:
-            raise ChromaClientError(
-                "Could not query documentation from ChromaDB."
-            ) from exc    
+    def delete_source(self, source_url):
+        self.collection.delete(where={"source_url": source_url})
 
     def count(self):
         return self.collection.count()

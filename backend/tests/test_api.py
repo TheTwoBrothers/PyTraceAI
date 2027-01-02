@@ -4,8 +4,6 @@ from app.schemas.analysis import DiagnosisResult
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.dependencies import get_diagnosis_engine
-from app.schemas.analysis import DiagnosisResult
 from app.main import app
 from app.database import Base, get_db
 from app.models import ExceptionReport
@@ -424,3 +422,42 @@ def test_semantic_cache_reuses_similar_report(api_client):
     assert second_result.json()["cache_source"] == "semantic"
 
     assert engine.calls == 1
+
+def save_report(api_client):
+    response = api_client.post("/api/v1/diagnose", json=sample_report())
+    return response.json()["request_id"]
+
+
+def test_sources_are_returned_and_cached(api_client):
+
+    class SourcedEngine(CountingDiagnosisEngine):
+        sources = [{"title": "Errors", "url": "https://x", "excerpt": "e"}]
+
+    app.dependency_overrides[get_diagnosis_engine] = lambda: SourcedEngine()
+
+    for expected in ("none", "exact"):
+        request_id = save_report(api_client)
+        data = api_client.post(
+            f"/api/v1/reports/{request_id}/diagnose"
+        ).json()
+
+        assert data["cache_source"] == expected
+        assert data["sources"] == SourcedEngine.sources
+
+    saved = api_client.get(f"/api/v1/reports/{request_id}/diagnosis").json()
+    assert saved["sources"] == SourcedEngine.sources
+
+
+def test_api_key_is_enforced_when_configured(api_client, monkeypatch):
+    monkeypatch.setenv("PYTRACEAI_API_KEY", "local-key")
+
+    denied = api_client.post("/api/v1/diagnose", json=sample_report())
+    allowed = api_client.post(
+        "/api/v1/diagnose",
+        json=sample_report(),
+        headers={"X-API-Key": "local-key"}
+    )
+
+    assert denied.status_code == 401
+    assert allowed.status_code == 202
+    assert api_client.get("/health").status_code == 200
