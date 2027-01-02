@@ -1,9 +1,0 @@
-httpx<1.0,>=0.27
-rich>=13
-
-[dev]
-pytest
-pytest-cov
-
-[jupyter]
-ipython>=8
